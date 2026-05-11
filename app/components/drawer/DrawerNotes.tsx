@@ -1,40 +1,74 @@
+'use client';
+
 import React, { useEffect } from 'react';
-import { Button, Col, DatePicker, Drawer, Form, Input, Row, Select, Space } from 'antd';
+import { Button, Col, Drawer, Form, Input, Row, Select, Space } from 'antd';
 import type { InputProps } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import axios from 'axios';
 
 const UrlInput: React.FC<InputProps> = (props) => {
   return (
     <Space.Compact>
-      <Space.Addon>http://</Space.Addon>
+      <Space.Addon>http://localhost:3000/notes/</Space.Addon>
       <Input style={{ width: '100%' }} {...props} />
-      <Space.Addon>.com</Space.Addon>
     </Space.Compact>
   );
 };
-export default function DrawerNotes({ open, onClose, title, description, type, url }: { open: boolean, onClose: () => void, title?: string, description?: string, type?: string, url?: string  }) {
-    const [form] = Form.useForm();
-    const [noteType, setNoteType] = React.useState(type || 'school');
-    const [noteTitle, setNoteTitle] = React.useState(title || '');
-    const [noteDescription, setNoteDescription] = React.useState(description || '');
-    const [noteUrl, setNoteUrl] = React.useState(url || '');
 
+type DrawerNotesProps = {
+  open: boolean;
+  onClose: () => void;
+  noteId?: number | string;
+  title?: string;
+  description?: string;
+  type?: string;
+  url?: string;
+  getNotes?: () => Promise<void> | void;
+  onSaved?: () => void;
+};
+
+export default function DrawerNotes({ open, onClose, noteId, title, description, type, url, getNotes, onSaved }: DrawerNotesProps) {
+    const [form] = Form.useForm();
 
     useEffect(() => {
-        console.log('noteType', noteType);
-        console.log('noteTitle', noteTitle);
-        console.log('noteDescription', noteDescription);
-        console.log('noteUrl', noteUrl);
-    }, [type, title, description, url])
+      if (!open) return;
 
-    const handleSubmit = () => {
-        form.validateFields();
-        
-    }
+      form.setFieldsValue({
+        title: title ?? '',
+        description: description ?? '',
+        type: type ?? 'school',
+        url: url ?? '',
+      });
+    }, [open, title, description, type, url, form]);
+
+    const handleSubmit = async () => {
+      const values = await form.validateFields();
+
+      if (noteId !== undefined && noteId !== null) {
+        await axios.patch(`http://localhost:3001/notes/${noteId}`, {
+          ...values,
+          updatedAt: new Date().toISOString(),
+        });
+      } else {
+        const now = new Date().toISOString();
+
+        await axios.post('http://localhost:3001/notes', {
+          ...values,
+          id: Date.now(),
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
+      onClose();
+      onSaved?.();
+      if (getNotes) {
+        await getNotes();
+      }
+    };
     
     return (
       <Drawer
-        title="Create a new note"
+        title={noteId ? "Edit note" : "Create a new note"}
         size={720}
         onClose={onClose}
         open={open}
@@ -47,12 +81,22 @@ export default function DrawerNotes({ open, onClose, title, description, type, u
           <Space>
             <Button onClick={onClose}>Cancel</Button>
             <Button onClick={handleSubmit} type="primary">
-              Submit
+              {noteId ? "Save" : "Submit"}
             </Button>
           </Space>
         }
       >
-        <Form layout="vertical" requiredMark={false}>
+        <Form
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{
+            title: title ?? '',
+            description: description ?? '',
+            type: type ?? 'school',
+            url: url ?? '',
+          }}
+        >
           <Row gutter={16}>
             <Col span={24}>
               <Form.Item
@@ -60,7 +104,7 @@ export default function DrawerNotes({ open, onClose, title, description, type, u
                 label="Title"
                 rules={[{ required: true, message: 'Please enter note title' }]}
               >
-                <Input placeholder="Title notes" value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} />
+                <Input placeholder="Title notes" />
               </Form.Item>
             </Col>
           </Row>
@@ -69,13 +113,10 @@ export default function DrawerNotes({ open, onClose, title, description, type, u
               <Form.Item
                 name="type"
                 label="Type"
-                value={noteType}
                 rules={[{ required: true, message: 'Please choose the type' }]}
               >
                 <Select
                   placeholder="Please choose the type"
-                  value={noteType}
-                  onChange={(value) => setNoteType(value)}
                   options={[
                     { label: 'school', value: 'school' },
                     { label: 'work', value: 'work' },
@@ -88,10 +129,10 @@ export default function DrawerNotes({ open, onClose, title, description, type, u
             <Col span={12}>
               <Form.Item
                 name="url"
-                label="Url"
-                rules={[{ required: true, message: 'Please enter url' }]}
+                label="Slug"
+                rules={[{ required: true, message: 'Please enter slug' }]}
               >
-                <UrlInput placeholder="Please enter url" value={noteUrl} onChange={(e) => setNoteUrl(e.target.value)} />
+                <UrlInput placeholder="Please enter slug" />
               </Form.Item>
             </Col>
           </Row>
@@ -107,7 +148,7 @@ export default function DrawerNotes({ open, onClose, title, description, type, u
                   },
                 ]}
               >
-                <Input.TextArea rows={4} placeholder="Please enter note description" value={noteDescription} onChange={(e) => setNoteDescription(e.target.value)} />
+                <Input.TextArea rows={4} placeholder="Please enter note description" />
               </Form.Item>
             </Col>
           </Row>
